@@ -57,7 +57,7 @@ Example: an Analyzer dashboard that follows the Desktop's dark mode. Analyzer ac
 ```json
 "left": {
   "comp": "iframe-component",
-  "script": "https://cdn.jsdelivr.net/gh/jbaumerdemos/wxcc-desktop-widgets@v1.1.0/dist/iframe-component.js",
+  "script": "https://cdn.jsdelivr.net/gh/jbaumerdemos/wxcc-desktop-widgets@v1.2.0/dist/iframe-component.js",
   "attributes": {
     "frameURL": "https://analyzer-v2.wxcc-us1.cisco.com/analyzer/view/dashboard?tId=<tenant>&rId=<report>",
     "isDarkMode": "$STORE.app.darkMode"
@@ -70,10 +70,12 @@ This loads `…&rId=<report>&isDarkMode=true` (or `false`).
 | Attribute | Meaning |
 |---|---|
 | `frameURL` | Required. The page to load. If it is missing, not `http(s)`, or still an unresolved `$STORE…` value, a "iframeURL is invalid" message is shown instead |
-| `isDarkMode` | Passed as `isDarkMode=`. The frame reloads when it changes, so it follows the Desktop's theme toggle |
+| `isDarkMode` | Passed as `isDarkMode=`. Bind it to `$STORE.app.darkMode`. The frame reloads in the new theme as soon as the agent flips the Desktop's dark-mode switch (see below) |
 | `keepAlive` | `true` keeps the iframe loaded while the agent is on other pages. Experimental: not used in any layout yet |
 | `keepAliveZ` | z-index of the kept iframe's layer, for `keepAlive` |
 | anything else | Passed as a query parameter. Empty or unresolved values are sent as `null` |
+
+**Live theme.** WxCC does not push a `$STORE.app.darkMode` change to a page that is already open. Before v1.2.0 the frame only changed theme after the agent left the page and came back. So when `isDarkMode` is set, the widget also follows the Desktop's theme itself: the `ax-dark-theme` event that the dark-mode switch fires, plus a once-a-second check of `window.MomentumUIThemeManager.isDarkMode`. Both come from the Desktop's current code and are not documented, so Cisco may change them.
 
 WxCC lowercases attribute names. The widget turns known names back into camelCase (`isDarkMode`, `agentId`, `phoneNumber`, `customerName` and others; see `camelCaseMap` in the source). Any other name is sent in lowercase. Only `frameURL` and `isDarkMode` reload the frame when they change. Other values are read when the page is built.
 

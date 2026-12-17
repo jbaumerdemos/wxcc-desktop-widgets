@@ -5,10 +5,12 @@ class IframeComponent extends HTMLElement {
   }
 
   connectedCallback() {
+    this.startThemeWatch();
     this.render();
   }
 
   disconnectedCallback() {
+    this.stopThemeWatch();
     this.detachKept();
   }
 
@@ -16,6 +18,44 @@ class IframeComponent extends HTMLElement {
   // param when the Desktop theme is toggled ($STORE.app.darkMode).
   static get observedAttributes() {
     return ['frameurl', 'isdarkmode'];
+  }
+
+  // ── Live theme tracking (only when the layout passes isDarkMode) ─────────
+  // WxCC does not push a $STORE.app.darkMode change to a page that is already
+  // open, so the frame only changed theme after navigating away and back.
+  // Follow the Desktop's theme directly instead: the ax-dark-theme event its
+  // dark-mode switch fires, plus a once-a-second check of the Desktop's
+  // global theme manager in case the event does not reach window.
+  desktopDarkMode() {
+    const m = window.MomentumUIThemeManager;
+    return m && typeof m.isDarkMode === 'boolean' ? m.isDarkMode : undefined;
+  }
+
+  startThemeWatch() {
+    if (this._stopThemeWatch || !this.hasAttribute('isdarkmode')) return;
+    const apply = (dark) => {
+      if (typeof dark !== 'boolean') return;
+      const v = String(dark);
+      if (v === this.currentDarkMode()) return;
+      this._liveDark = v;
+      this.render();
+    };
+    const onThemeEvent = (e) => apply(e && e.detail ? e.detail.darkTheme : undefined);
+    window.addEventListener('ax-dark-theme', onThemeEvent);
+    const timer = setInterval(() => apply(this.desktopDarkMode()), 1000);
+    this._stopThemeWatch = () => {
+      window.removeEventListener('ax-dark-theme', onThemeEvent);
+      clearInterval(timer);
+    };
+  }
+
+  stopThemeWatch() {
+    if (this._stopThemeWatch) { this._stopThemeWatch(); this._stopThemeWatch = null; }
+  }
+
+  // The live value wins over the attribute until the layout sets the attribute again.
+  currentDarkMode() {
+    return this._liveDark !== undefined ? this._liveDark : this.getAttribute('isdarkmode');
   }
 
   // ── Keep-alive mode (opt-in with the attribute keepAlive="true") ─────────
@@ -109,9 +149,24 @@ class IframeComponent extends HTMLElement {
   }
 
   attributeChangedCallback(name, oldValue, newValue) {
-    if (oldValue !== newValue) {
-      this.render();
+    if (name === 'isdarkmode') {
+      this._liveDark = undefined;           // the layout's new value takes over
+      if (this.isConnected) this.startThemeWatch();
     }
+    if (oldValue !== newValue && this.isConnected) {
+      this.scheduleRender();
+    }
+  }
+
+  // Attributes set in the same tick (frameURL, then isDarkMode…) cause one
+  // render, not one iframe load each. connectedCallback renders on its own.
+  scheduleRender() {
+    if (this._renderQueued) return;
+    this._renderQueued = true;
+    queueMicrotask(() => {
+      this._renderQueued = false;
+      if (this.isConnected) this.render();
+    });
   }
 
   // Map of lowercased attribute name -> desired camelCase param name.
@@ -193,7 +248,8 @@ class IframeComponent extends HTMLElement {
       if (attr.name.toLowerCase() === 'keepalive') continue;
       if (attr.name.toLowerCase() === 'keepalivez') continue;
       const paramName = this.toCamelCase(attr.name);              // restore camelCase
-      params.append(paramName, this.normalizeParamValue(attr.value));
+      const value = attr.name.toLowerCase() === 'isdarkmode' ? this.currentDarkMode() : attr.value;
+      params.append(paramName, this.normalizeParamValue(value));
     }
 
     let finalURL = frameURL.trim();
@@ -219,6 +275,10 @@ class IframeComponent extends HTMLElement {
       return;
     }
     this.detachKept();
+
+    // Same URL already loaded: keep the frame instead of reloading it.
+    const existing = this.shadowRoot.querySelector('iframe');
+    if (existing && existing.getAttribute('src') === encodeURI(safeURL)) return;
 
     this.shadowRoot.innerHTML = `
       <style>
