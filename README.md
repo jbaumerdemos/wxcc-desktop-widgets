@@ -49,6 +49,36 @@ The toast text ends with "Click to return to Webex Contact Center". Clicking it 
 
 **Status.** Tested on a live Desktop: the event fires, and the toast appears when the window is minimized. The event payload fields (`interactionId`, caller number) are read from `msg.data.interaction.callAssociatedDetails`; check them against your payload, which is logged as `raw`.
 
+### iframe-component (visible)
+A full-size iframe whose URL is built from the layout. `frameURL` is the page to load, and every other attribute is added to it as a query parameter, so `$STORE` values reach the page. The built-in `agentx-wc-iframe` cannot do this: it only takes a fixed `src`.
+
+Example: an Analyzer dashboard that follows the Desktop's dark mode. Analyzer accepts `isDarkMode=true`.
+
+```json
+"left": {
+  "comp": "iframe-component",
+  "script": "https://cdn.jsdelivr.net/gh/jbaumerdemos/wxcc-desktop-widgets@v1.1.0/dist/iframe-component.js",
+  "attributes": {
+    "frameURL": "https://analyzer-v2.wxcc-us1.cisco.com/analyzer/view/dashboard?tId=<tenant>&rId=<report>",
+    "isDarkMode": "$STORE.app.darkMode"
+  }
+}
+```
+
+This loads `…&rId=<report>&isDarkMode=true` (or `false`).
+
+| Attribute | Meaning |
+|---|---|
+| `frameURL` | Required. The page to load. If it is missing, not `http(s)`, or still an unresolved `$STORE…` value, a "iframeURL is invalid" message is shown instead |
+| `isDarkMode` | Passed as `isDarkMode=`. The frame reloads when it changes, so it follows the Desktop's theme toggle |
+| `keepAlive` | `true` keeps the iframe loaded while the agent is on other pages. Experimental: not used in any layout yet |
+| `keepAliveZ` | z-index of the kept iframe's layer, for `keepAlive` |
+| anything else | Passed as a query parameter. Empty or unresolved values are sent as `null` |
+
+WxCC lowercases attribute names. The widget turns known names back into camelCase (`isDarkMode`, `agentId`, `phoneNumber`, `customerName` and others; see `camelCaseMap` in the source). Any other name is sent in lowercase. Only `frameURL` and `isDarkMode` reload the frame when they change. Other values are read when the page is built.
+
+The iframe allows `camera` and `microphone`. The page you load must allow being framed by the Desktop.
+
 ## Adding another widget
 1. Create `src/widgets/my-widget.js` that calls `customElements.define('my-widget', …)` and uses `initDesktop('my-widget')`.
 2. `npm run build`, commit `dist/`, tag a version.
